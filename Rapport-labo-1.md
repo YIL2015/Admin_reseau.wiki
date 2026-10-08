@@ -1,6 +1,6 @@
 # Labo 1 – Installation et découverte de l'hyperviseur Proxmox
  
-**Cours** : Administration réseau
+**Cours** : Administration des réseaux
 **Groupe** : 11
 **Étudiants ayant participé à ce labo** :
  
