@@ -5,7 +5,7 @@
 **Étudiants ayant participé à ce labo** :
  
 - Paule [NOM DE FAMILLE]
-- [Prénom Nom – étudiant 2]
+- Baptiste [NOM DE FAMILLE]
 - [Prénom Nom – étudiant 3]
 > Les mentions `À COMPLÉTER` sont à remplir avant le dépôt. Aucun mot de passe ne figure dans cette page.
  
