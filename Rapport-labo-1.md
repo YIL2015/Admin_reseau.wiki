@@ -6,7 +6,6 @@
  
 - Paule [NOM DE FAMILLE]
 - Baptiste [NOM DE FAMILLE]
-- [Prénom Nom – étudiant 3]
 > Les mentions `À COMPLÉTER` sont à remplir avant le dépôt. Aucun mot de passe ne figure dans cette page.
  
 **Sommaire**
