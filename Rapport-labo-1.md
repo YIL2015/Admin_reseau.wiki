@@ -6,8 +6,7 @@
  
 - Paule 
 - Baptiste 
-> Les mentions `À COMPLÉTER` sont à remplir avant le dépôt. Aucun mot de passe ne figure dans cette page.
- 
+
 **Sommaire**
  
 - Partie A – État actuel de l'infrastructure
