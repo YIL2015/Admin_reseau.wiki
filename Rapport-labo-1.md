@@ -4,8 +4,8 @@
 **Groupe** : 11
 **Étudiants ayant participé à ce labo** :
  
-- Paule [NOM DE FAMILLE]
-- Baptiste [NOM DE FAMILLE]
+- Paule 
+- Baptiste 
 > Les mentions `À COMPLÉTER` sont à remplir avant le dépôt. Aucun mot de passe ne figure dans cette page.
  
 **Sommaire**
