@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" font-family="Arial, Helvetica, sans-serif" font-size="12">
+  <rect width="960" height="660" fill="#ffffff"/>
+  <text x="480" y="24" text-anchor="middle" font-size="16" font-weight="bold" fill="#1f2937">Lab 2 – Group 11: Proxmox cluster "cluster-11" and iSCSI SAN</text>
+
+  <!-- cluster boundary -->
+  <rect x="150" y="40" width="790" height="250" rx="10" fill="#f5f8ff" stroke="#3b5bdb" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="935" y="58" text-anchor="end" font-weight="bold" fill="#3b5bdb">cluster-11 (corosync link 0 = migration network)</text>
+
+  <!-- hyps1101 -->
+  <rect x="175" y="70" width="340" height="200" rx="8" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="345" y="92" text-anchor="middle" font-size="14" font-weight="bold">hyps1101 (node 1)</text>
+  <text x="345" y="108" text-anchor="middle" fill="#4b5563">Proxmox VE 9.2.2 – VM on hyp-03</text>
+  <rect x="190" y="120" width="140" height="40" rx="5" fill="#e6fcf5" stroke="#0ca678"/>
+  <text x="260" y="137" text-anchor="middle" font-weight="bold">deb1101 (VM 100)</text>
+  <text x="260" y="152" text-anchor="middle">VLAN 110 – 10.11.0.50</text>
+  <rect x="360" y="120" width="140" height="40" rx="5" fill="#e6fcf5" stroke="#0ca678"/>
+  <text x="430" y="137" text-anchor="middle" font-weight="bold">deb1102 (VM 101)</text>
+  <text x="430" y="152" text-anchor="middle">VLAN 110 – DHCP</text>
+  <text x="190" y="182" fill="#374151">vmbr0 (nic0)  172.31.80.11/24</text>
+  <text x="190" y="198" fill="#374151">vmnets (nic1)  no IP, VLAN aware</text>
+  <text x="190" y="214" fill="#374151">migration (nic2)  10.250.1.11/24</text>
+  <text x="190" y="230" fill="#374151">san (nic3)  10.250.0.11/24, MTU 9000</text>
+  <text x="190" y="252" fill="#6b7280" font-style="italic">local storage: local, ZFS (mirror)</text>
+
+  <!-- hyps1102 -->
+  <rect x="575" y="70" width="340" height="200" rx="8" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="745" y="92" text-anchor="middle" font-size="14" font-weight="bold">hyps1102 (node 2)</text>
+  <text x="745" y="108" text-anchor="middle" fill="#4b5563">Proxmox VE 9.2.2 – VM on hyp-03</text>
+  <rect x="660" y="120" width="170" height="40" rx="5" fill="#fff9db" stroke="#f08c00" stroke-dasharray="4 3"/>
+  <text x="745" y="137" text-anchor="middle" font-weight="bold">migrated VM</text>
+  <text x="745" y="152" text-anchor="middle">(disk on lvm-san-11)</text>
+  <text x="590" y="182" fill="#374151">vmbr0 (nic0)  172.31.80.111/24</text>
+  <text x="590" y="198" fill="#374151">vmnets (nic1)  no IP, VLAN aware</text>
+  <text x="590" y="214" fill="#374151">migration (nic2)  10.250.1.111/24</text>
+  <text x="590" y="230" fill="#374151">san (nic3)  10.250.0.111/24, MTU 9000</text>
+  <path d="M 500 140 C 560 140, 600 140, 655 140" fill="none" stroke="#f08c00" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="578" y="132" text-anchor="middle" fill="#f08c00" font-weight="bold">migrate</text>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f08c00"/></marker>
+  </defs>
+
+  <!-- buses -->
+  <g stroke-width="4">
+    <line x1="150" y1="340" x2="940" y2="340" stroke="#495057"/>
+    <line x1="150" y1="390" x2="940" y2="390" stroke="#0ca678"/>
+    <line x1="150" y1="440" x2="940" y2="440" stroke="#3b5bdb"/>
+    <line x1="150" y1="490" x2="940" y2="490" stroke="#e8590c"/>
+  </g>
+  <g font-weight="bold">
+    <text x="12" y="336">stuMgm</text>
+    <text x="12" y="350" font-weight="normal" fill="#4b5563">172.31.80.0/24</text>
+    <text x="12" y="386" fill="#0ca678">stuVmNet</text>
+    <text x="12" y="400" font-weight="normal" fill="#4b5563">VLAN 110: 10.11.0.0/24</text>
+    <text x="12" y="436" fill="#3b5bdb">stuMig</text>
+    <text x="12" y="450" font-weight="normal" fill="#4b5563">10.250.1.0/24</text>
+    <text x="12" y="486" fill="#e8590c">stuSan</text>
+    <text x="12" y="500" font-weight="normal" fill="#4b5563">10.250.0.0/24, MTU 9000</text>
+  </g>
+
+  <!-- hyps1101 links -->
+  <g stroke-width="2">
+    <line x1="200" y1="270" x2="200" y2="340" stroke="#495057"/>
+    <line x1="260" y1="270" x2="260" y2="390" stroke="#0ca678"/>
+    <line x1="320" y1="270" x2="320" y2="440" stroke="#3b5bdb"/>
+    <line x1="380" y1="270" x2="380" y2="490" stroke="#e8590c"/>
+    <line x1="600" y1="270" x2="600" y2="340" stroke="#495057"/>
+    <line x1="660" y1="270" x2="660" y2="390" stroke="#0ca678"/>
+    <line x1="720" y1="270" x2="720" y2="440" stroke="#3b5bdb"/>
+    <line x1="780" y1="270" x2="780" y2="490" stroke="#e8590c"/>
+  </g>
+  <g fill="#1f2937">
+    <circle cx="200" cy="340" r="4"/><circle cx="260" cy="390" r="4"/><circle cx="320" cy="440" r="4"/><circle cx="380" cy="490" r="4"/>
+    <circle cx="600" cy="340" r="4"/><circle cx="660" cy="390" r="4"/><circle cx="720" cy="440" r="4"/><circle cx="780" cy="490" r="4"/>
+  </g>
+  <g font-size="11" fill="#374151">
+    <text x="204" y="290">nic0</text><text x="264" y="290">nic1</text><text x="324" y="290">nic2</text><text x="384" y="290">nic3</text>
+    <text x="604" y="290">nic0</text><text x="664" y="290">nic1</text><text x="724" y="290">nic2</text><text x="784" y="290">nic3</text>
+  </g>
+
+  <!-- bottom devices -->
+  <rect x="160" y="550" width="200" height="80" rx="8" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="260" y="572" text-anchor="middle" font-weight="bold" font-size="13">fwns1101 (pfSense)</text>
+  <text x="260" y="590" text-anchor="middle">MGM 172.31.80.211/24</text>
+  <text x="260" y="606" text-anchor="middle">VLAN 110 GW 10.11.0.254/24</text>
+  <text x="260" y="622" text-anchor="middle">WAN 172.31.90.11 → Internet</text>
+  <line x1="190" y1="550" x2="190" y2="340" stroke="#495057" stroke-width="2" stroke-dasharray="2 0"/>
+  <circle cx="190" cy="340" r="4" fill="#1f2937"/>
+  <line x1="230" y1="550" x2="230" y2="390" stroke="#0ca678" stroke-width="2"/>
+  <circle cx="230" cy="390" r="4" fill="#1f2937"/>
+
+  <rect x="420" y="550" width="150" height="80" rx="8" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="495" y="575" text-anchor="middle" font-weight="bold" font-size="13">Jump server</text>
+  <text x="495" y="595" text-anchor="middle">RDP 193.190.65.82:33893</text>
+  <text x="495" y="611" text-anchor="middle">GUIs :8006 on stuMgm</text>
+  <line x1="495" y1="550" x2="495" y2="340" stroke="#495057" stroke-width="2"/>
+  <circle cx="495" cy="340" r="4" fill="#1f2937"/>
+
+  <rect x="640" y="550" width="300" height="80" rx="8" fill="#fff4e6" stroke="#e8590c" stroke-width="1.5"/>
+  <text x="790" y="572" text-anchor="middle" font-weight="bold" font-size="13">School SAN – iSCSI portal 10.250.0.203</text>
+  <text x="790" y="590" text-anchor="middle">target of group 11 → LUN 0 (536.87 GB)</text>
+  <text x="790" y="606" text-anchor="middle">Proxmox storage: san-11 (iSCSI)</text>
+  <text x="790" y="622" text-anchor="middle">→ lvm-san-11 (VG vg-san-11, shared)</text>
+  <line x1="860" y1="550" x2="860" y2="490" stroke="#e8590c" stroke-width="2"/>
+  <circle cx="860" cy="490" r="4" fill="#1f2937"/>
+</svg>
