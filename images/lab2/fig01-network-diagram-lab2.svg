@@ -42,10 +42,10 @@
 
   <!-- buses -->
   <g stroke-width="4">
-    <line x1="150" y1="340" x2="940" y2="340" stroke="#495057"/>
-    <line x1="150" y1="390" x2="940" y2="390" stroke="#0ca678"/>
-    <line x1="150" y1="440" x2="940" y2="440" stroke="#3b5bdb"/>
-    <line x1="150" y1="490" x2="940" y2="490" stroke="#e8590c"/>
+    <line x1="178" y1="340" x2="940" y2="340" stroke="#495057"/>
+    <line x1="178" y1="390" x2="940" y2="390" stroke="#0ca678"/>
+    <line x1="178" y1="440" x2="940" y2="440" stroke="#3b5bdb"/>
+    <line x1="178" y1="490" x2="940" y2="490" stroke="#e8590c"/>
   </g>
   <g font-weight="bold">
     <text x="12" y="336">stuMgm</text>
