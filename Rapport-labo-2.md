@@ -62,7 +62,7 @@ Some key terms used in this report:
 | `san-11` | iSCSI storage (school SAN, group 11 target) | Added at datacenter level |
 | `lvm-san-11` | Shared LVM on the iSCSI LUN | Added at datacenter level (see A.7 about the *Shared* box) |
 | `deb1101`, `deb1102` | Test VMs (VLAN 110) | `deb1101` has 10.11.0.50, `deb1102` has 10.11.0.52 (Figures 13 and 14) |
-| Validation (ping, migration, ping) | Success criterion of the lab | **Done** on 24/11/2026: disk of `deb1102` (VM 101) moved to `lvm-san-11`, live migration to `hyps1102` in 10 s (Figures 15 to 19), see A.8 |
+| Validation (ping, migration, ping) | Success criterion of the lab | **Done** on 24/11/2026: disk of `deb1102` (VM 101) moved to `lvm-san-11`, live migration to `hyps1102` in 10 s, ping OK after migration (Figures 15 to 20), see A.8 |
 
 ## A.2 Network diagram
 
@@ -185,7 +185,7 @@ How to read the screenshots: a Linux bridge takes the MAC of its port, so in Fig
 - [x] Disk of `deb1102` (VM 101) moved from `ZFS` to `lvm-san-11`: `TASK OK` (Figure 15)
 - [x] Live migration of VM 101 from `hyps1101` to `hyps1102` over the migration network (10.250.1.111): `TASK OK`, 10 s, 93 ms downtime (Figure 18)
 - [x] VM 101 runs on `hyps1102` after the migration (Figure 19)
-- [x] Ping `deb1101` ↔ `deb1102` after migration (done during the validation, no screenshot)
+- [x] Ping `deb1101` → `deb1102` after migration: 0% loss (Figure 20)
 
 **Result**: the success criterion of the lab is reached. Two VMs on two different nodes of `cluster-11` still talk to each other on VLAN 110 after a live migration, and the migrated disk is on the school SAN.
 
@@ -204,7 +204,7 @@ How to read the screenshots: a Linux bridge takes the MAC of its port, so in Fig
 | 24/11/2026 | IPs of the VMs (Figures 13, 14), pings between VMs | OK |
 | 24/11/2026 | Disk of VM 101 moved from `ZFS` to `lvm-san-11` (Figure 15) | `TASK OK` |
 | 24/11/2026 | First migration attempt refused: local CD/DVD (Figure 16) | Fixed: CD/DVD removed (problem 11) |
-| 24/11/2026 | Live migration of VM 101 to `hyps1102`, 10:54:03 – 10:54:13 (Figures 17 to 19), pings again | `TASK OK`, lab validated |
+| 24/11/2026 | Live migration of VM 101 to `hyps1102`, 10:54:03 – 10:54:13 (Figures 17 to 19), ping again (Figure 20) | `TASK OK`, 0% loss, lab validated |
 
 ---
 
@@ -481,7 +481,7 @@ The migration log (Figure 18) proves several points of the lab:
 - No disk copy step: only the RAM of the VM (231.7 MiB) is sent, because the disk is on the shared `lvm-san-11`.
 - Speed 1.0 GiB/s, **downtime 93 ms**, total duration **10 seconds**: the VM kept running during the migration.
 
-After the migration, VM 101 (`deb1102`) runs under `hyps1102` (Figure 19). We then ran `ip -br a` and the pings of step 1 again: the VM kept 10.11.0.52 and both VMs still answer each other. This works because the VM bridge has the same name (`vmnets`) on both nodes.
+After the migration, VM 101 (`deb1102`) runs under `hyps1102` (Figure 19). We then ran the ping of step 1 again from `deb1101`, which is still on hyps1101, to `deb1102`, now on hyps1102 (Figure 20): 10 packets sent, 10 received, 0% loss, about 0.9 ms. The VM kept 10.11.0.52 and the two VMs still talk to each other across the two nodes. This works because the VM bridge has the same name (`vmnets`) on both nodes.
 
 ![Figure 18 – migration log](images/lab2/fig18-migration-task-ok.png)
 
@@ -490,6 +490,10 @@ After the migration, VM 101 (`deb1102`) runs under `hyps1102` (Figure 19). We th
 ![Figure 19 – cluster after migration](images/lab2/fig19-tree-after-migration.png)
 
 *Figure 19 – Server view after migration: VM 100 (`deb1101`) runs on hyps1101, VM 101 (`deb1102`) runs on hyps1102. `lvm-san-11` and `san-11` appear under both nodes; `ZFS` only exists on hyps1101.*
+
+![Figure 20 – ping after migration](images/lab2/fig20-ping-after-migration.png)
+
+*Figure 20 – After the migration, `ping 10.11.0.52` from deb1101 (on hyps1101) to deb1102 (on hyps1102): 10 packets transmitted, 10 received, 0% packet loss, rtt avg 0.875 ms.*
 
 **Cleanup**: the old copy `unused0` on the `ZFS` of hyps1101 is no longer used. After checking that the VM runs correctly on `hyps1102`, it can be removed (*Hardware* > *Unused Disk 0* > *Remove*). This frees space and removes the warning of Figure 17 for the next migrations.
 
@@ -572,3 +576,4 @@ After the migration, VM 101 (`deb1102`) runs under `hyps1102` (Figure 19). We th
 | 17 | Migration dialog ready | B.11 |
 | 18 | Migration log, `TASK OK` | B.11 |
 | 19 | Server view after migration | B.11 |
+| 20 | Ping deb1101 → deb1102 after migration | B.11 |
