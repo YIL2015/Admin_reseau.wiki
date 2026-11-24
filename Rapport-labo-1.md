@@ -1,280 +1,424 @@
-# Labo 1 – Installation et découverte de l'hyperviseur Proxmox
- 
-**Cours** : Administration des réseaux
-**Groupe** : 11
-**Étudiants ayant participé à ce labo** :
- 
-- Paule 
-- Baptiste 
+# Lab 1 – Proxmox installation and discovery
 
-**Sommaire**
- 
-- Partie A – État actuel de l'infrastructure
-- Partie B – Procédures d'installation et de gestion
-- Partie C – Problèmes rencontrés et solutions
-- Annexes – Captures d'écran à joindre
+**Course**: Network administration (practical), EPHEC 2026-2027
+**Group**: 11
+**Students who took part in this lab**:
+
+- Paule
+- Baptiste
+
+**Written on**: 03/10/2026 – 08/10/2026. **Updated and translated into English**: 24/11/2026.
+
+**Contents**
+
+- [Introduction: goal and common thread](#introduction-goal-and-common-thread)
+- [Part A – Current state of the infrastructure](#part-a--current-state-of-the-infrastructure)
+- [Part B – Installation and management procedures](#part-b--installation-and-management-procedures)
+- [Part C – Problems encountered and solutions](#part-c--problems-encountered-and-solutions)
+- [Bibliography](#bibliography)
+- [List of figures](#list-of-figures)
+
 ---
- 
-# Partie A – État actuel de l'infrastructure
- 
-## A.1 Objectif et résumé
- 
-Ce labo met en place le socle du réseau virtualisé du groupe : un pare-feu/routeur **pfSense**, un premier hyperviseur **Proxmox VE**, un réseau de VM isolé dans un **VLAN dédié (110)** et une première **VM Debian**.
- 
-| Élément | Rôle | État |
+
+# Introduction: goal and common thread
+
+During the semester we build and run the virtual network of a small company: an addressing plan, a firewall that splits the subnets, two hypervisors linked to a SAN, then a Windows domain controller, a client and a monitoring machine [1].
+
+Lab 1 lays the foundations, from the outside in, with a test at each step:
+
+1. **the exit to the outside**: a pfSense router/firewall (`fwns1101`);
+2. **the host of the machines**: a Proxmox VE hypervisor (`hyps1101`);
+3. **an isolated network for the VMs**: VLAN 110, with DHCP on pfSense;
+4. **a first machine**: a Debian VM (`deb1101`).
+
+**Success criterion of the lab**: the Debian VM, placed in our VLAN, has full Internet access. This proves that the whole chain works: VM → virtual card → bridge → VLAN → pfSense → WAN.
+
+Key terms used in this report:
+
+| Term | Meaning |
+|---|---|
+| Hypervisor (type 1) | Software installed directly on the hardware that runs virtual machines (Proxmox VE, ESXi) [5] |
+| pfSense | FreeBSD-based router, firewall and DHCP server [2] |
+| VLAN (802.1Q) | Splits one physical network into several isolated logical networks by adding a tag to each frame [9] |
+| Linux bridge | Virtual switch inside Proxmox that connects VMs to a physical card [6] |
+| VLAN aware | Bridge mode that keeps and handles VLAN tags, so each VM can get its own VLAN tag |
+| ZFS mirror (RAID 1) | Storage pool that writes the same data on two disks, so one disk can fail without data loss [7] |
+| Jump server | Single entry point used to reach the administration interfaces, so they are not exposed elsewhere |
+
+---
+
+# Part A – Current state of the infrastructure
+
+## A.1 Summary
+
+| Element | Role | State |
 |---|---|---|
-| `fwns1101` | Pare-feu / routeur pfSense du groupe | Installé, configuré et validé |
-| VLAN 110 + DHCP (pfSense) | Réseau des VM (10.11.0.0/24) | Configuré |
-| `hyps1101` | Hyperviseur Proxmox VE n°1 | Installé et accessible |
-| Bridge `vmnets` | Switch virtuel des VM (VLAN aware) | Créé, VLAN validé (ping vers 10.11.0.254) |
-| Volume `ZFS` (RAID 1) | Stockage des disques de VM | Créé |
-| `deb1101` | Première VM Debian | Créée, installation de Debian en cours (voir A.8) |
- 
-Le second hyperviseur (`hyps1102`) et les zones stuMig et stuSan ne sont pas utilisés dans ce labo.
- 
-## A.2 Zones L2
- 
-| Zone | Rôle | Utilisée dans ce labo |
+| `fwns1101` | pfSense router/firewall of the group | Installed, configured and validated |
+| VLAN 110 + DHCP (pfSense) | VM network (10.11.0.0/24) | Configured |
+| `hyps1101` | Proxmox VE hypervisor no. 1 | Installed and reachable |
+| Bridge `vmnets` | Virtual switch of the VMs (VLAN aware) | Created, VLAN validated (ping to 10.11.0.254) |
+| `ZFS` volume (RAID 1) | Storage of the VM disks | Created |
+| `deb1101` | First Debian VM | Installed, DHCP address 10.11.0.50 |
+| `deb1102` | Second Debian VM (prepared for lab 2) | Created on 12/10/2026, installed during lab 2 |
+
+The second hypervisor (`hyps1102`) and the stuMig and stuSan zones are not used in this lab (see [Lab 2](Rapport-labo-2)).
+
+## A.2 Network diagram
+
+![Figure 1 – Network diagram of lab 1](images/lab1/fig01-network-diagram-lab1.svg)
+
+*Figure 1 – Network diagram of group 11 after lab 1 (own drawing).*
+
+Figure 1 reads from top to bottom, in the order of the build:
+
+- **Internet → fwnu0001 → stuWan**: the school's common firewall gives access to the Internet. Our pfSense reaches it through its WAN (172.31.90.11).
+- **stuMgm** (management): the jump server, the MGM interface of pfSense (172.31.80.211) and `vmbr0` of the hypervisor (172.31.80.11) are on this network. We only administer the equipment from here.
+- **stuVmNet**: pfSense sends VLAN 110 over its VMNet card (trunk). The VLAN gateway is OPT2 (10.11.0.254). On the hypervisor, the `vmnets` bridge (VLAN aware) connects the VM `deb1101`, tagged 110.
+- nic2 (stuMig) and nic3 (stuSan) of the hypervisor are not used yet.
+
+## A.3 L2 zones
+
+| Zone | Role | Used in this lab |
 |---|---|---|
-| stuWan | Connectivité WAN / Internet | Oui |
-| stuMgm | Management (pfSense, hyperviseurs, jump server) | Oui |
-| stuVmNet | Réseau des VM, un VLAN par groupe | Oui |
-| stuMig | Migration entre hyperviseurs | Non (labo suivant) |
-| stuSan | Stockage SAN | Non (labo suivant) |
- 
-## A.3 Schéma réseau
- 
-```
-Internet
-   |
-[fwnu0001]  pare-feu commun
-   |
- stuWan  172.31.90.0/24
-   |
-[fwns1101]  pfSense groupe 11
-   |
-   |-- WAN   vtnet0  172.31.90.11/24
-   |
-   |-- LAN (= MGM)  vtnet1  172.31.80.211/24 ---- stuMgm ---- jump server
-   |                                                    |
-   |                                                    +----- hyps1101  vmbr0 172.31.80.11/24
-   |
-   |-- OPT1 (= VMNet)  vtnet2  (sans IP, trunk)
-         |
-         +-- OPT2 = VLAN 110  10.11.0.254/24  ---- stuVmNet ---- hyps1101  bridge vmnets (VLAN aware)
-                                                                      |
-                                                                      +-- VM deb1101 (tag VLAN 110, DHCP)
-```
- 
-> À REMPLACER OU COMPLÉTER par le schéma réseau dessiné par le groupe, avec toutes les adresses (voir A.4).
- 
-## A.4 Plan d'adressage
- 
-| Équipement | Interface | Zone | Adresse | Passerelle | DNS |
+| stuWan | WAN / Internet connectivity | Yes |
+| stuMgm | Management (pfSense, hypervisors, jump server) | Yes |
+| stuVmNet | VM network, one VLAN per group | Yes |
+| stuMig | Migration between hypervisors | No (lab 2) |
+| stuSan | SAN storage | No (lab 2) |
+
+## A.4 Addressing plan
+
+All addresses are derived from the group number (GID = 11): WAN `172.31.90.GID`, MGM of pfSense `172.31.80.2GID`, hypervisor `172.31.80.GID`, VLAN `GID0`, VM network `10.GID.0.0/24`.
+
+| Device | Interface | Zone | Address | Gateway | DNS |
 |---|---|---|---|---|---|
 | fwns1101 | WAN (vtnet0) | stuWan | 172.31.90.11/24 | 172.31.90.254 | 172.31.90.254 |
-| fwns1101 | LAN, renommée MGM (vtnet1) | stuMgm | 172.31.80.211/24 | aucune | – |
-| fwns1101 | OPT1, renommée VMNet (vtnet2) | stuVmNet | aucune (parent du VLAN) | – | – |
-| fwns1101 | OPT2 = VLAN 110 sur OPT1 | stuVmNet | 10.11.0.254/24 | – | – |
+| fwns1101 | LAN, renamed MGM (vtnet1) | stuMgm | 172.31.80.211/24 | none | – |
+| fwns1101 | OPT1, renamed VMNet (vtnet2) | stuVmNet | none (parent of the VLAN) | – | – |
+| fwns1101 | OPT2 = VLAN 110 on OPT1 | stuVmNet | 10.11.0.254/24 | – | – |
 | hyps1101 | vmbr0 (nic0, management) | stuMgm | 172.31.80.11/24 | 172.31.80.254 | 172.31.80.254 |
-| hyps1101 | vmnets (nic1) | stuVmNet | aucune | – | – |
-| hyps1101 | vmnets.110 (temporaire, validation) | stuVmNet | 10.11.0.253/24, **retirée après le test** | – | – |
-| deb1101 | net0 (tag VLAN 110) | stuVmNet | DHCP (10.11.0.50 – 10.11.0.100) | 10.11.0.254 | À COMPLÉTER |
- 
-Paramètres de référence :
- 
-- **ID de VLAN du groupe** : 110 (règle `GID0`)
-- **Sous-réseau des VM** : 10.11.0.0/24, passerelle 10.11.0.254
-- **Plage DHCP** : 10.11.0.50 – 10.11.0.100 (activé uniquement sur OPT2)
-- **FQDN de l'hyperviseur** : `hyps1101.lab.ephec-ti.be`
-## A.5 Adresses MAC
- 
-| VM | Carte | Zone | Interface dans l'OS | Adresse MAC |
+| hyps1101 | vmnets (nic1) | stuVmNet | none | – | – |
+| hyps1101 | vmnets.110 (temporary, validation only) | stuVmNet | 10.11.0.253/24, **removed after the test** | – | – |
+| deb1101 | net0 (VLAN tag 110) | stuVmNet | 10.11.0.50 (DHCP) | 10.11.0.254 | given by DHCP (10.11.0.254) |
+
+Reference values:
+
+- **Group VLAN ID**: 110 (rule `GID0`)
+- **VM subnet**: 10.11.0.0/24, gateway 10.11.0.254
+- **DHCP range**: 10.11.0.50 – 10.11.0.100 (enabled on OPT2 only)
+- **Hypervisor FQDN**: `hyps1101.lab.ephec-ti.be`
+
+## A.5 MAC addresses
+
+We write down the MAC addresses **before** installing: inside the systems the cards are called `vtnet0` or `nic0`, names that say nothing about the zone. The MAC is the only reliable link between a card and its zone (Figure 2).
+
+| VM | Card | Zone | Name in the OS | MAC address |
 |---|---|---|---|---|
 | fwns1101 | net0 | stuWan | vtnet0 | bc:24:11:33:60:ce |
 | fwns1101 | net1 | stuMgm | vtnet1 | bc:24:11:e8:7d:f5 |
 | fwns1101 | net2 | stuVmNet | vtnet2 | bc:24:11:6f:bb:6a |
 | hyps1101 | net0 | stuMgm | nic0 | bc:24:11:8b:ba:98 |
 | hyps1101 | net1 | stuVmNet | nic1 | bc:24:11:0f:24:17 |
-| hyps1101 | net2 | stuMig | nic2 | À COMPLÉTER |
-| hyps1101 | net3 | stuSan | nic3 | À COMPLÉTER |
- 
-## A.6 Accès à l'infrastructure
- 
-| Accès | Adresse | Remarques |
+| hyps1101 | net2 | stuMig | nic2 | bc:24:11:b0:1b:05 |
+| hyps1101 | net3 | stuSan | nic3 | bc:24:11:c9:9d:fd |
+
+![Figure 2 – Hardware tab of hyps1101](images/lab1/fig02-hyps1101-hardware.png)
+
+*Figure 2 – Hardware tab of the VM hyps1101 (VM 4111) on the school hypervisor hyp-03: 16 GiB RAM, 8 cores, one 8 GB system disk (virtio0), two 16 GB data disks (virtio1, virtio2) and four network cards with their MAC and bridge.*
+
+Figure 2 also shows that our VMs run on **hyp-03**, and that the stuSan card (net3) is already set to `mtu=9000`, which is used in lab 2.
+
+## A.6 Access to the infrastructure
+
+| Access | Address | Notes |
 |---|---|---|
-| Hyperviseur commun (physique) | `https://hyp-01.lab.ephec-ti.be` | Compte de groupe `stu11`. Donne accès aux 3 VM du groupe (pare-feu et 2 hyperviseurs). |
-| Jump server | RDP vers `193.190.65.82:33893` | Groupes 11 à 15. Depuis une machine EPHEC ou le VDI. Identifiants individuels fournis par l'enseignant. |
-| GUI pfSense | `https://172.31.80.211` | Depuis le jump server. |
-| GUI Proxmox du groupe | `https://172.31.80.11:8006` | Utilisateur `root`, realm *Linux PAM*. Depuis le jump server. |
- 
-## A.7 Configuration en place
- 
+| School hypervisor (physical) | `https://hyp-01.lab.ephec-ti.be` | Group account `stu11`. Gives access to the 3 VMs of the group (firewall and 2 hypervisors), hosted on hyp-03. |
+| Jump server | RDP to `193.190.65.82:33893` | Groups 11 to 15. From an EPHEC machine or the VDI. Personal login received from the teacher (student number). |
+| pfSense GUI | `https://172.31.80.211` | From the jump server. |
+| Proxmox GUI of the group | `https://172.31.80.11:8006` | User `root`, realm *Linux PAM*. From the jump server. |
+
+Passwords are never written in this wiki.
+
+## A.7 Configuration in place
+
 **pfSense (`fwns1101`)**
- 
-- Version : pfSense CE 2.9.0-RELEASE.
-- Interfaces : WAN (stuWan), LAN renommée MGM (stuMgm), OPT1 renommée VMNet (stuVmNet), OPT2 = VLAN 110 sur OPT1.
-- Règle de pare-feu *allow any/any* sur OPT2.
-- Serveur DHCP actif **uniquement** sur OPT2, plage 10.11.0.50 – 10.11.0.100. Aucun DHCP sur WAN ni MGM.
+
+- Version: pfSense CE 2.9.0-RELEASE.
+- Interfaces: WAN (stuWan), LAN renamed MGM (stuMgm), OPT1 renamed VMNet (stuVmNet), OPT2 = VLAN 110 on OPT1.
+- Firewall rule *allow any/any* on OPT2.
+- DHCP server **only** on OPT2, range 10.11.0.50 – 10.11.0.100. No DHCP on WAN or MGM.
+- Web interface in HTTPS only (Figure 4).
+
 **Proxmox (`hyps1101`)**
- 
-- Installé sur le disque de 8 Go, adresse de management 172.31.80.11/24 (bridge `vmbr0` sur nic0).
-- Bridge `vmnets` : sans IP, **VLAN aware**, port `nic1` (stuVmNet).
-- Volume `ZFS` en RAID 1 (miroir) sur les deux autres disques de la VM.
-- Image ISO `debian-13.7.0-amd64-netinst.iso` dans le stockage `local`.
+
+- Installed on the 8 GB disk, management address 172.31.80.11/24 (bridge `vmbr0` on nic0).
+- Bridge `vmnets`: no IP, **VLAN aware**, port `nic1` (stuVmNet).
+- `ZFS` volume in RAID 1 (mirror) on the two 16 GB disks: about 16 GB usable.
+- ISO image `debian-13.7.0-amd64-netinst.iso` in the `local` storage.
+
+**Storage**
+
+| Storage | Type | Content | Detail |
+|---|---|---|---|
+| `local` | Directory (system disk) | ISO images | Debian 13.7.0 netinst |
+| `ZFS` | ZFS mirror | VM disks | 2 × 16 GB, RAID 1 |
+
 **VM `deb1101` (vmid 100)**
- 
-| Paramètre | Valeur |
+
+| Parameter | Value |
 |---|---|
-| CPU / mémoire | 1 socket, 1 cœur (`x86-64-v2-AES`), 2048 Mo |
-| Disque | `virtio0`, volume `ZFS`, 8 Go (VirtIO Block) |
+| CPU / memory | 1 socket, 1 core (`x86-64-v2-AES`), 2048 MB |
+| Disk | `virtio0`, `ZFS` volume, 8 GB (VirtIO Block) |
 | CD-ROM | `local:iso/debian-13.7.0-amd64-netinst.iso` |
-| Réseau | `net0` : virtio, `bridge=vmnets`, `tag=110`, pare-feu désactivé |
- 
-## A.8 Tests et validation
- 
-- [x] La GUI pfSense est joignable depuis le jump server (ping et interface web)
-- [x] Le pare-feu joint la passerelle 172.31.90.254, puis Internet et le DNS (`ping` depuis la console, option 7)
-- [x] Depuis Proxmox, `ping 10.11.0.254` réussit via `vmnets.110` (VLAN, bridge et pfSense validés)
-- [ ] L'IP temporaire de `vmnets.110` a été retirée : À CONFIRMER
-- [ ] L'installateur Debian obtient une adresse en DHCP (10.11.0.50 – 10.11.0.100) : À COMPLÉTER
-- [ ] La VM Debian installée a un accès complet à Internet (critère de réussite du labo) : À COMPLÉTER
-## A.9 Journal
- 
-| Date | Action ou problème | Résultat |
+| Network | `net0`: virtio, `bridge=vmnets`, `tag=110`, firewall off |
+| Address | 10.11.0.50 (DHCP from pfSense) |
+
+**VM `deb1102` (vmid 101)**: same settings, 6 GB disk (`virtio0`), 1024 MB RAM. Used for the tests of lab 2.
+
+## A.8 Tests and validation
+
+- [x] pfSense GUI reachable from the jump server (ping and web interface)
+- [x] The firewall reaches the gateway 172.31.90.254, then the Internet and the DNS (`ping` from the console, option 7)
+- [x] From Proxmox, `ping 10.11.0.254` answers through `vmnets.110` (VLAN, bridge and pfSense validated)
+- [x] The temporary IP of `vmnets.110` was removed (checked with `ip -br a` during lab 2)
+- [x] The Debian VM gets an address by DHCP: `deb1101` has 10.11.0.50
+- [x] The Debian installer downloads packages from `deb.debian.org`, which needs Internet access through the whole chain
+- [ ] Final check from the installed VM: `ping -c 3 www.debian.org` – **screenshot to add**
+
+## A.9 Log
+
+| Date | Action or problem | Result |
 |---|---|---|
-| 03/10/2026 | Identifiants individuels du jump server non reçus, erreur d'authentification | Demande envoyée à l'enseignant ; travail via l'interface commune en attendant |
-| À COMPLÉTER | Réception des bons identifiants du jump server | Accès au jump rétabli |
-| À COMPLÉTER | Installation et configuration de pfSense, VLAN 110, DHCP | Validé |
-| À COMPLÉTER | Installation de Proxmox, bridge `vmnets`, ZFS, ISO | Terminé |
-| À COMPLÉTER | Validation du VLAN depuis Proxmox | Ping vers 10.11.0.254 réussi |
-| À COMPLÉTER | Création de `deb1101` et installation de Debian | En cours |
- 
+| 03/10/2026 | Personal jump server login not received, authentication error | Mail to the teacher; work through the school interface meanwhile |
+| 05/10/2026 | Login = student number, still refused | Second mail, correct login received |
+| 06/10/2026 | Access to the jump server, wrong pfSense address, keyboard layout | Fixed, pfSense GUI reachable |
+| 08/10/2026 | VLAN 110, firewall rule and DHCP on OPT2; pfSense ping tests | Validated |
+| 08/10/2026 | Proxmox installation, bridge `vmnets`, ZFS, ISO | Done |
+| 08/10/2026 | VLAN validation from Proxmox | Ping to 10.11.0.254 OK |
+| 08/10/2026 | Creation of `deb1101` and Debian installation | Done, DHCP 10.11.0.50 |
+| 12/10/2026 | Creation of `deb1102` (disk fixed from `scsi0` to `virtio0`) | Done |
+
 ---
- 
-# Partie B – Procédures d'installation et de gestion
- 
-## B.1 Accéder à l'infrastructure
- 
-**Console d'une VM (sans jump)**
- 
-1. Ouvrir `https://hyp-01.lab.ephec-ti.be` avec le compte de groupe `stu11`.
-2. Sélectionner la VM (`fwns1101` ou `hyps1101`), onglet **Console**.
-**Interfaces web (via le jump server)**
- 
-1. Depuis une machine hors EPHEC, se connecter au VDI de l'EPHEC.
-2. Dans le VDI, lancer `mstsc` (Connexion Bureau à distance) vers `193.190.65.82:33893`.
-3. Se connecter avec les identifiants individuels, puis ouvrir un navigateur dans le jump vers les adresses de la section A.6.
-Si le clavier du jump ne correspond pas au clavier physique, exécuter `setxkbmap be` dans un terminal du jump.
- 
-## B.2 Installer pfSense (`fwns1101`)
- 
-1. Sur l'hyperviseur commun, onglet **Hardware** de la VM : noter les adresses MAC (A.5).
-2. Démarrer la VM, ouvrir la **Console** et lancer l'installation de pfSense CE.
-3. Choisir l'interface liée à stuWan comme WAN et la configurer en statique : `172.31.90.11/24`, passerelle et DNS `172.31.90.254`.
-4. Terminer l'installation et laisser la VM redémarrer.
-5. Au menu de configuration, **option 1** (Assign Interfaces) : WAN = interface stuWan, LAN = interface stuMgm, OPT1 = interface stuVmNet. Vérifier avec les MAC.
-6. **Option 2** (Set interface IP address) :
-   - WAN : `172.31.90.11/24`, passerelle `172.31.90.254` (à définir comme passerelle par défaut)
-   - LAN : `172.31.80.211/24`, sans passerelle
-   - Répondre **non** à toutes les questions sur DHCP.
-7. Depuis le jump server, ouvrir `https://172.31.80.211` (accepter le certificat), se connecter avec le compte administrateur par défaut et **changer le mot de passe** immédiatement.
-8. **Interfaces > Assignments** : renommer LAN en MGM et OPT1 en VMNet.
-## B.3 Configurer le VLAN des VM sur pfSense
- 
-1. **Interfaces > Assignments > VLANs** : ajouter un VLAN, tag `110`, parent = VMNet (vtnet2).
-2. **Interfaces > Assignments** : ajouter l'interface « VLAN 110 on vtnet2 » (OPT2).
-3. Ouvrir OPT2 : cocher **Enable**, IPv4 statique, adresse `10.11.0.254/24`. Save, puis Apply Changes.
-4. **Firewall > Rules > OPT2** : ajouter une règle *Pass*, protocole Any, source Any, destination Any. Save, puis Apply Changes.
-5. **Services > DHCP Server > OPT2** : cocher **Enable**, plage `10.11.0.50` à `10.11.0.100` (dans *Primary Address Pool*, sans utiliser « Additional Pools »). Save, puis Apply Changes.
-## B.4 Valider pfSense
- 
-1. Depuis le jump : `ping 172.31.80.211` et ouverture de l'interface web.
-2. Dans la console de pfSense, **option 7** (Ping host) : saisir **uniquement l'adresse** (sans le mot `ping`), successivement `172.31.90.254`, `8.8.8.8` puis `www.google.com`.
-3. En cas d'échec du DNS : **System > General Setup**, serveur DNS `172.31.90.254`.
-## B.5 Installer Proxmox VE (`hyps1101`)
- 
-1. Sur l'hyperviseur commun, onglet **Hardware** de `hyps1101` : noter les adresses MAC des 4 cartes.
-2. Démarrer la VM et choisir l'installation **graphique**.
-3. Sélectionner le disque de **8 Go** et ignorer l'avertissement de manque d'espace.
-4. Choisir l'interface liée à stuMgm (comparer les MAC) et saisir :
-   - IP : `172.31.80.11/24`
-   - Passerelle et DNS : `172.31.80.254`
-   - FQDN : `hyps1101.lab.ephec-ti.be`
-5. Définir le mot de passe `root` (à conserver hors du wiki), terminer et redémarrer.
-6. Depuis le jump : `https://172.31.80.11:8006`, utilisateur `root`, realm *Linux PAM*.
-## B.6 Créer le bridge `vmnets`
- 
+
+# Part B – Installation and management procedures
+
+Each procedure explains **why** the steps are done, then lists the **errors we met or could meet** with their fix.
+
+## B.1 Access the infrastructure
+
+**Why**: the administration interfaces (172.31.80.x) are only reachable from the management network. The jump server is the only door to it, which avoids exposing them to everyone.
+
+**VM console (without the jump server)**
+
+1. Open `https://hyp-01.lab.ephec-ti.be` with the group account `stu11`.
+2. Select the VM (`fwns1101` or `hyps1101`), **Console** tab.
+
+**Web interfaces (through the jump server)**
+
+1. From outside EPHEC, log in to the EPHEC VDI.
+2. In the VDI, start `mstsc` (Remote Desktop Connection) to `193.190.65.82:33893` (port of groups 11 to 15).
+3. Log in with the personal login (student number), then open a browser in the jump server to the addresses of section A.6.
+
+| Possible error | Solution |
+|---|---|
+| "User does not exist, or could not be authenticated" | The jump server needs the **personal** login, not `stu11`. Ask the teacher if not received |
+| Keys mixed up in the jump server | `setxkbmap be` in a terminal of the jump server (to redo at each session) |
+| Ctrl+V does not work in the VDI | The clipboard is often disabled: type by hand, or use the on-screen keyboard of the VDI |
+| Certificate warning | Normal (self-signed certificate): *Advanced*, then *Continue* |
+
+## B.2 Install pfSense (`fwns1101`)
+
+**Why**: pfSense is the exit of our network: it routes between our subnets and the Internet, filters traffic and gives addresses by DHCP [2].
+
+1. On the school hypervisor, **Hardware** tab of the VM: write down the MAC addresses (A.5).
+2. Start the VM, open the **Console** and install pfSense CE.
+3. Choose the stuWan card as WAN and set it static: `172.31.90.11/24`, gateway and DNS `172.31.90.254`.
+4. Finish the installation and let the VM reboot.
+5. Console menu, **option 1** (Assign Interfaces): WAN = stuWan card, LAN = stuMgm card, OPT1 = stuVmNet card. Check with the MAC addresses.
+6. **Option 2** (Set interface IP address) [3] (Figures 3 and 4):
+   - WAN: `172.31.90.11/24`, gateway `172.31.90.254` (default gateway)
+   - LAN: `172.31.80.211/24`, **no** gateway (press Enter)
+   - Answer **n** to every DHCP question, and **n** to "revert to HTTP".
+7. From the jump server, open `https://172.31.80.211`, log in with the default account (`admin` / `pfsense`) and **change the password** at once (*System > User Manager*).
+8. **Interfaces > Assignments**: rename LAN to MGM and OPT1 to VMNet. *Why*: "LAN" is misleading, this interface is the management network, not the VM network.
+
+![Figure 3 – pfSense console, LAN address](images/lab1/fig03-pfsense-lan-ip.png)
+
+*Figure 3 – pfSense console, option 2: interface 2 (LAN, vtnet1) set to 172.31.80.211/24 without DHCP.*
+
+![Figure 4 – pfSense console, DHCP and HTTPS questions](images/lab1/fig04-pfsense-lan-dhcp-https.png)
+
+*Figure 4 – End of option 2: no gateway on the LAN, no DHCP server on the LAN, and the web interface stays in HTTPS.*
+
+*Why no gateway on the LAN*: a router has one default exit, the WAN. A gateway on the LAN would send traffic the wrong way. *Why no DHCP on WAN and MGM*: these networks are shared by all groups; a second DHCP server there would give wrong addresses to the other groups.
+
+| Possible error | Solution |
+|---|---|
+| Interfaces swapped (no ping from the jump server) | Option 1 again, compare the MAC of each `vtnetX` with the Hardware tab |
+| Default password refused | Option 3 of the console (Reset admin account and password) |
+| The installer did not ask for a password | Normal: use `admin` / `pfsense` |
+
+## B.3 Configure the VM VLAN on pfSense
+
+**Why**: VLAN 110 isolates our VMs from the VMs of the other groups on the shared stuVmNet network [9]. pfSense is the gateway of this VLAN.
+
+1. **Interfaces > Assignments > VLANs**: add a VLAN, tag `110`, parent = VMNet (vtnet2) [4].
+2. **Interfaces > Assignments**: add the interface "VLAN 110 on vtnet2" (OPT2).
+3. Open OPT2: tick **Enable**, IPv4 static, address `10.11.0.254/24`. Save, then Apply Changes.
+4. **Firewall > Rules > OPT2**: add a *Pass* rule, protocol Any, source Any, destination Any. Save, then Apply Changes. *Why*: pfSense blocks incoming traffic by default; without this rule the VMs cannot go out. It is open on purpose for this first lab; finer rules come in the security course.
+5. **Services > DHCP Server > OPT2**: tick **Enable**, range `10.11.0.50` to `10.11.0.100` in *Primary Address Pool* [10]. Save, then Apply Changes.
+
+| Possible error | Solution |
+|---|---|
+| No OPT2 tab in *Firewall > Rules* | Steps 1–3 not done (VLAN or interface missing) |
+| Clicking "Add pool" | Not needed: this is for an **additional** range. Fill in *Primary Address Pool* only |
+
+## B.4 Validate pfSense
+
+1. From the jump server: `ping 172.31.80.211` and open the web interface.
+2. In the pfSense console, **option 7** (Ping host): type **only the address** (without the word `ping`), first `172.31.90.254`, then `8.8.8.8`, then `www.google.com`.
+
+*Why in this order*: each test checks one more link. Gateway OK but not 8.8.8.8 = routing problem upstream. 8.8.8.8 OK but not `www.google.com` = DNS problem.
+
+| Possible error | Solution |
+|---|---|
+| The menu comes back without pinging | The word `ping` was typed: type the address only |
+| No answer from 172.31.90.254 | Option 2: check the WAN IP and the gateway, set it as default gateway |
+| `8.8.8.8` OK, `www.google.com` fails | *System > General Setup*, DNS server `172.31.90.254` |
+
+## B.5 Install Proxmox VE (`hyps1101`)
+
+**Why**: Proxmox is a type 1 hypervisor that will host all our VMs [5].
+
+1. On the school hypervisor, **Hardware** tab of `hyps1101`: write down the MAC addresses of the 4 cards (Figure 2).
+2. Start the VM and choose the **graphical** installation.
+3. Choose the **8 GB** disk and ignore the low space warning. The two 16 GB disks are kept for ZFS.
+4. Choose the stuMgm card (compare the MAC) and enter:
+   - IP: `172.31.80.11/24`
+   - Gateway and DNS: `172.31.80.254`
+   - FQDN: `hyps1101.lab.ephec-ti.be`
+5. Set the `root` password (letters and digits avoid keyboard layout problems, keep it outside the wiki), finish and reboot.
+6. From the jump server: `https://172.31.80.11:8006`, user `root`, realm *Linux PAM*.
+
+The installer creates the first bridge `vmbr0` on the management card by itself: the other bridges are created later in the GUI.
+
+| Possible error | Solution |
+|---|---|
+| 401 error at login | Keyboard layout: test the password in the VM console first |
+| Screens differ from the lab pictures | Proxmox version and card names (`nic0`, `ens18`...) change; only the values matter |
+
+## B.6 Create the `vmnets` bridge
+
+**Why**: the bridge is the virtual switch that connects the VMs to the stuVmNet card. *VLAN aware* lets each VM carry its own VLAN tag [6].
+
 1. `hyps1101` > **System > Network > Create > Linux Bridge**.
-2. Nom `vmnets`, **sans IPv4/CIDR ni passerelle**, **VLAN aware** coché.
-3. **Bridge ports** : l'interface liée à stuVmNet (`nic1` ici, vérifiée avec les MAC).
-4. **Create**, puis **Apply Configuration**.
-Ne pas modifier `vmbr0` ni l'interface de management, sous peine de perdre l'accès.
- 
-## B.7 Créer le volume ZFS et charger l'ISO
- 
-**Volume ZFS**
- 
+2. Name `vmnets`, **no IPv4/CIDR and no gateway**, **VLAN aware** ticked.
+3. **Bridge ports**: the stuVmNet card (`nic1` here, checked with the MAC).
+4. **Create**, then **Apply Configuration**.
+
+Never edit `vmbr0` or the management card: you would lose access to the GUI.
+
+| Possible error | Solution |
+|---|---|
+| Nothing changes after Create | **Apply Configuration** was not clicked |
+
+## B.7 Create the ZFS volume and load the ISO
+
+**Why ZFS mirror**: the VM disks are written on both disks (RAID 1). If one disk fails, no data is lost [7].
+
+**ZFS volume**
+
 1. `hyps1101` > **Disks > ZFS > Create: ZFS**.
-2. Nom `ZFS`, **RAID Level : Mirror**, **Add Storage** coché.
-3. Sélectionner les deux disques disponibles (pas le disque système de 8 Go).
-**ISO Debian**
- 
-1. Stockage **local** > **ISO Images > Download from URL**.
-2. Saisir l'URL de l'image netinst de Debian, cliquer sur **Query URL**, puis sur **Download**.
-3. Le nom du fichier change à chaque version de Debian. En cas d'erreur 404, ouvrir `cdimage.debian.org/debian-cd/current/amd64/iso-cd/` dans le navigateur du jump et copier l'adresse du fichier `...-netinst.iso`.
-4. Attendre `TASK OK` dans la fenêtre de tâche.
-## B.8 Valider le VLAN depuis Proxmox
- 
-Procédure temporaire : elle expose l'interface de management, il faut retirer l'IP ensuite.
- 
-1. **System > Network > Create > Linux VLAN** : nom `vmnets.110`, IP `10.11.0.253/24`. Apply Configuration.
-2. Dans le **Shell** de `hyps1101` : `ping -c 4 10.11.0.254` doit répondre.
-3. En cas d'échec, vérifier : `ip -br a` (interface `vmnets.110` en UP), `bridge link` (nic1 sous `vmnets`), `ip neigh show dev vmnets.110`, ainsi que les cartes réseau et leurs bridges dans l'onglet Hardware de `hyp-01`.
-4. Une fois le test réussi : modifier `vmnets.110`, **effacer l'adresse IP**, puis **Apply Configuration**.
-## B.9 Créer une VM Debian
- 
-1. **Create VM** : nom `deb1101`.
-2. **OS** : ISO Debian du stockage `local`.
-3. **Disks** : bus **VirtIO Block**, stockage `ZFS`, taille **8 Go**.
-4. **CPU / Memory** : valeurs par défaut.
-5. **Network** : bridge `vmnets`, **VLAN Tag `110`**, **Firewall décoché**.
-6. **Confirm** : vérifier `virtio0 ZFS:8` et `net0 virtio,bridge=vmnets,tag=110`, puis **Finish**.
-7. **Start**, ouvrir la **Console** et installer Debian : le réseau doit se configurer automatiquement en DHCP (adresse 10.11.0.x, passerelle 10.11.0.254).
-8. Choisir *English / Belgium / Belgian* si l'on souhaite une installation en anglais, partitionnement guidé sur le disque de 8 Go (`vda`), logiciels minimaux (serveur SSH, utilitaires standard).
-9. Après redémarrage, tester l'accès à Internet (par exemple `ping -c 3 www.debian.org`).
-## B.10 Gestion courante
- 
-- **Appliquer une modification réseau dans Proxmox** : toute modification de l'onglet Network n'est active qu'après **Apply Configuration**.
-- **Sauvegarder la configuration de pfSense** : **Diagnostics > Backup & Restore**, télécharger le fichier avant toute modification importante.
-- **Sauvegarder l'état d'une VM** : onglet **Snapshots** de la VM dans Proxmox, **Take Snapshot**.
-- **Changer un mot de passe** : compte de groupe sur l'interface commune ; pfSense dans **System > User Manager** ; Proxmox avec `passwd` dans le Shell.
+2. Name `ZFS`, **RAID Level: Mirror**, **Add Storage** ticked.
+3. Select the two free 16 GB disks (not the 8 GB system disk).
+
+**Debian ISO**
+
+1. Storage **local** > **ISO Images > Download from URL**.
+2. URL: `https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-13.7.0-amd64-netinst.iso` [8], **Query URL**, then **Download**.
+3. Wait for `TASK OK`.
+
+| Possible error | Solution |
+|---|---|
+| ISO download: 404 Not Found | The file name changes with each Debian version (lab: 13.1.0). Open `cdimage.debian.org/debian-cd/current/amd64/iso-cd/` in the jump browser and copy the current `...-netinst.iso` link |
+
+## B.8 Validate the VLAN from Proxmox
+
+**Why**: before creating a VM, we check the path hypervisor → bridge → VLAN → pfSense on its own. This procedure is temporary: it puts an IP on the VM network, which must be removed afterwards.
+
+1. **System > Network > Create > Linux VLAN**: name `vmnets.110`, IP `10.11.0.253/24`. Apply Configuration.
+2. In the **Shell** of `hyps1101`: `ping -c 4 10.11.0.254` must answer.
+3. If it fails, check: `ip -br a` (`vmnets.110` UP), `bridge link` (nic1 under `vmnets`), `ip neigh show dev vmnets.110`, and the cards and bridges in the Hardware tab of the VM.
+4. Once the test succeeds: edit `vmnets.110`, **clear the IP address**, then **Apply Configuration**.
+
+## B.9 Create a Debian VM
+
+1. **Create VM**: name `deb1101`.
+2. **OS**: Debian ISO from the `local` storage.
+3. **Disks**: bus **VirtIO Block**, storage `ZFS`, size **8 GB**. *Why VirtIO*: paravirtualised driver, faster than an emulated disk.
+4. **CPU / Memory**: default values.
+5. **Network**: bridge `vmnets`, **VLAN Tag `110`**, **Firewall unticked**. *Why*: the tag puts the VM in our VLAN; it must match the VLAN of pfSense, or there is no DHCP and no ping.
+6. **Confirm**: check `virtio0 ZFS:8` and `net0 virtio,bridge=vmnets,tag=110`, then **Finish**.
+7. **Start**, open the **Console** and install Debian: the network is set by DHCP (address 10.11.0.x, gateway 10.11.0.254).
+8. Mirror: country Belgium, `deb.debian.org`, no proxy. Guided partitioning on the whole disk (`vda`), software: SSH server and standard system utilities.
+9. After reboot: `ip -br a` (address 10.11.0.x) and `ping -c 3 www.debian.org`.
+
+| Possible error | Solution |
+|---|---|
+| Summary shows `scsi0 ZFS:32` | Wrong default bus and size: go back to *Disks*, VirtIO Block, 8 GB |
+| No DHCP address | Check the VLAN tag (110) of the VM, the DHCP on OPT2 and the *Pass* rule on OPT2 |
+| The installer starts again after reboot | Remove the CD-ROM, or put the disk first in *Options > Boot Order* |
+| Faster way for a second VM | Right-click > *Clone* (Full Clone), then change the hostname |
+
+## B.10 Day-to-day management
+
+- **Apply a network change in Proxmox**: a change in the Network tab is only active after **Apply Configuration**.
+- **Back up the pfSense configuration**: **Diagnostics > Backup & Restore**, download the file before any big change.
+- **Save the state of a VM**: **Snapshots** tab of the VM, **Take Snapshot**.
+- **Change a password**: group account on the school interface; pfSense in **System > User Manager**; Proxmox with `passwd` in the Shell.
+
 ---
- 
-# Partie C – Problèmes rencontrés et solutions
- 
-| Problème | Cause | Solution |
+
+# Part C – Problems encountered and solutions
+
+| Problem | Cause | Solution | See |
+|---|---|---|---|
+| "User does not exist, or could not be authenticated" on the jump server | Personal login not received, then wrong format | Teacher contacted twice; correct login received | B.1 |
+| pfSense web page unreachable while the ping answers | Wrong address typed (`172.31.80.221` instead of `172.31.80.211`) | Fix the address in the browser | B.2 |
+| Keys mixed up in the jump server | Keyboard layout different from the local one | `setxkbmap be` in a terminal of the jump server | B.1 |
+| Ping to `172.31.90.254` does nothing in the pfSense console | The word `ping` was typed in the address field | Type only the address after option 7 | B.4 |
+| No Internet from pfSense at first | WAN gateway to check | Gateway and DNS `172.31.90.254`; tests then OK | B.4 |
+| 401 error when logging in to Proxmox | Password typed with another keyboard layout | Check the layout; test in the console of `hyps1101` | B.5 |
+| ISO download: 404 Not Found | The version in the file name changes (lab: 13.1.0) | Use the current name (13.7.0) or copy the link from `current` | B.7 |
+| Ping to 10.11.0.254 fails from Proxmox | Link between `vmnets.110` and pfSense to check | Check interfaces, bridges and cards on the school hypervisor; ping then OK | B.8 |
+| VM summary shows `scsi0 ZFS:32` (and later `scsi0 ZFS:6` for deb1102) | Wrong default bus and size | VirtIO Block (`virtio0`) | B.9 |
+
+**Lessons learned**: compare MAC addresses instead of trusting the order of the cards, read every address twice, test each link of the chain before going further, and check the keyboard layout whenever a password is refused.
+
+---
+
+# Bibliography
+
+1. EPHEC, *Network administration – Lab 1: Discovery*, lab statement, 2026-2027 (Moodle, course T3012).
+2. Netgate, *pfSense Documentation*. https://docs.netgate.com/pfsense/en/latest/
+3. Netgate, *Console Menu*, pfSense documentation. https://docs.netgate.com/pfsense/en/latest/config/console-menu.html
+4. Netgate, *Virtual LANs (VLANs)*, pfSense documentation. https://docs.netgate.com/pfsense/en/latest/vlan/index.html
+5. Proxmox Server Solutions, *Installation*, Proxmox VE wiki. https://pve.proxmox.com/wiki/Installation
+6. Proxmox Server Solutions, *Network Configuration*, Proxmox VE wiki. https://pve.proxmox.com/wiki/Network_Configuration
+7. Proxmox Server Solutions, *ZFS on Linux*, Proxmox VE wiki. https://pve.proxmox.com/wiki/ZFS_on_Linux
+8. Debian, *Network install from a minimal CD*. https://www.debian.org/CD/netinst/
+9. IEEE, *IEEE 802.1Q – Bridges and Bridged Networks* (VLAN tagging standard).
+10. Netgate, *DHCP Server*, pfSense documentation. https://docs.netgate.com/pfsense/en/latest/services/dhcp/index.html
+
+---
+
+# List of figures
+
+| Figure | Description | Section |
 |---|---|---|
-| Erreur « User does not exist, or could not be authenticated » sur le jump | Identifiants individuels non reçus ou non valides | Contact de l'enseignant ; bons identifiants reçus ensuite |
-| Page web de pfSense inaccessible alors que le ping répond | Mauvaise adresse saisie (`172.31.80.221` au lieu de `172.31.80.211`) | Corriger l'adresse dans le navigateur |
-| Touches du clavier mélangées dans le jump | Disposition du clavier différente de celle du poste | `setxkbmap be` dans un terminal du jump |
-| Ping vers `172.31.90.254` sans effet dans la console pfSense | Le mot `ping` avait été saisi dans le champ d'adresse | Saisir uniquement l'adresse après l'option 7 |
-| Pas d'accès Internet depuis pfSense | Passerelle du WAN à vérifier | Réglage de la passerelle et du DNS (`172.31.90.254`) ; tests validés ensuite |
-| Erreur 401 à la connexion à Proxmox | Mot de passe tapé avec une autre disposition de clavier | Vérifier le clavier du jump ; test de connexion dans la console de `hyps1101` |
-| Téléchargement de l'ISO : 404 Not Found | Le numéro de version du fichier change (énoncé : 13.1.0) | Utiliser le nom actuel (13.7.0) ou copier le lien depuis le dossier `current` |
-| Ping vers 10.11.0.254 en échec depuis Proxmox | Liaison entre `vmnets.110` et pfSense à vérifier | Vérification des interfaces, des bridges et des cartes sur `hyp-01` ; ping validé ensuite |
-| Récapitulatif de la VM avec disque `scsi0 ZFS:32` | Mauvais bus et mauvaise taille par défaut | Passer à VirtIO Block, 8 Go (`virtio0 ZFS:8`) |
-| Installateur Debian sans adresse DHCP | À COMPLÉTER (vérification du DHCP d'OPT2, de la règle et des baux) | À COMPLÉTER |
- 
----
- 
-# Annexes – Captures d'écran à joindre
- 
-- [ ] Onglet Hardware de `fwns1101` et de `hyps1101` (adresses MAC)
-- [ ] Menu de la console pfSense avec les adresses WAN, LAN et OPT2
-- [ ] Interface pfSense : Interface Assignments, VLAN 110, règle sur OPT2, DHCP sur OPT2
-- [ ] Ping de validation depuis la console pfSense (passerelle, 8.8.8.8, www.google.com)
-- [ ] Proxmox : onglet Network (`vmbr0`, `vmnets`) et volume ZFS
-- [ ] Ping vers 10.11.0.254 depuis `hyps1101` via `vmnets.110`
-- [ ] Récapitulatif de création de la VM `deb1101`
-- [ ] Bail DHCP de la VM (Status > DHCP Leases) et accès Internet de la VM Debian
+| 1 | Network diagram of lab 1 | A.2 |
+| 2 | Hardware tab of hyps1101 on hyp-03 (disks, MAC addresses, bridges) | A.5 |
+| 3 | pfSense console, option 2: LAN address | B.2 |
+| 4 | pfSense console, option 2: no DHCP, HTTPS kept | B.2 |
+
+**Screenshots that would complete the report** (not in our capture file): pfSense interface assignments, VLAN 110, OPT2 rule and DHCP; Proxmox Network tab (`vmbr0`, `vmnets`) and ZFS volume; ping to 10.11.0.254 through `vmnets.110`; creation summary of `deb1101`; `ip -br a` and `ping www.debian.org` from the VM.
