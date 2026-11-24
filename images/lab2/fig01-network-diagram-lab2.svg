@@ -15,7 +15,7 @@
   <text x="260" y="152" text-anchor="middle">VLAN 110 – 10.11.0.50</text>
   <rect x="360" y="120" width="140" height="40" rx="5" fill="#e6fcf5" stroke="#0ca678"/>
   <text x="430" y="137" text-anchor="middle" font-weight="bold">deb1102 (VM 101)</text>
-  <text x="430" y="152" text-anchor="middle">VLAN 110 – DHCP</text>
+  <text x="430" y="152" text-anchor="middle">VLAN 110 – 10.11.0.52</text>
   <text x="190" y="182" fill="#374151">vmbr0 (nic0)  172.31.80.11/24</text>
   <text x="190" y="198" fill="#374151">vmnets (nic1)  no IP, VLAN aware</text>
   <text x="190" y="214" fill="#374151">migration (nic2)  10.250.1.11/24</text>
@@ -27,8 +27,8 @@
   <text x="745" y="92" text-anchor="middle" font-size="14" font-weight="bold">hyps1102 (node 2)</text>
   <text x="745" y="108" text-anchor="middle" fill="#4b5563">Proxmox VE 9.2.2 – VM on hyp-03</text>
   <rect x="660" y="120" width="170" height="40" rx="5" fill="#fff9db" stroke="#f08c00" stroke-dasharray="4 3"/>
-  <text x="745" y="137" text-anchor="middle" font-weight="bold">migrated VM</text>
-  <text x="745" y="152" text-anchor="middle">(disk on lvm-san-11)</text>
+  <text x="745" y="137" text-anchor="middle" font-weight="bold">deb1102 after migration</text>
+  <text x="745" y="152" text-anchor="middle">(VM 101, disk on lvm-san-11)</text>
   <text x="590" y="182" fill="#374151">vmbr0 (nic0)  172.31.80.111/24</text>
   <text x="590" y="198" fill="#374151">vmnets (nic1)  no IP, VLAN aware</text>
   <text x="590" y="214" fill="#374151">migration (nic2)  10.250.1.111/24</text>

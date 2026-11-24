@@ -7,7 +7,7 @@
 - Paule
 - Baptiste
 
-**Written on**: 23/11/2026 (lab carried out from 09/11/2026 to 23/11/2026)
+**Written on**: 23/11/2026, updated 24/11/2026 with the validation (lab carried out from 09/11/2026 to 24/11/2026)
 
 **Contents**
 
@@ -61,8 +61,8 @@ Some key terms used in this report:
 | Migration settings | Migration traffic on the migration network | Set: type `secure`, network of `10.250.1.11/24` |
 | `san-11` | iSCSI storage (school SAN, group 11 target) | Added at datacenter level |
 | `lvm-san-11` | Shared LVM on the iSCSI LUN | Added at datacenter level (see A.7 about the *Shared* box) |
-| `deb1101`, `deb1102` | Test VMs (VLAN 110) | `deb1101` has 10.11.0.50. `deb1102` installed, IP to check |
-| Validation (ping, migration, ping) | Success criterion of the lab | **To complete**, see A.8 |
+| `deb1101`, `deb1102` | Test VMs (VLAN 110) | `deb1101` has 10.11.0.50, `deb1102` has 10.11.0.52 (Figures 13 and 14) |
+| Validation (ping, migration, ping) | Success criterion of the lab | **Done** on 24/11/2026: disk of `deb1102` (VM 101) moved to `lvm-san-11`, live migration to `hyps1102` in 10 s (Figures 15 to 19), see A.8 |
 
 ## A.2 Network diagram
 
@@ -103,7 +103,7 @@ The lab rule: the second hypervisor uses the last byte of the first one **plus 1
 | hyps1102 | `san` (nic3) | stuSan | 10.250.0.111/24, MTU 9000 | none |
 | School SAN | iSCSI portal | stuSan | 10.250.0.203 (`10.250.0.2` + hypervisor no. 3) | – |
 | deb1101 | net0, tag 110 | stuVmNet | 10.11.0.50 (DHCP) | 10.11.0.254 |
-| deb1102 | net0, tag 110 | stuVmNet | DHCP (10.11.0.50 – .100): **to complete** | 10.11.0.254 |
+| deb1102 | net0, tag 110 | stuVmNet | 10.11.0.52 (DHCP) | 10.11.0.254 |
 
 Other values:
 
@@ -166,24 +166,28 @@ How to read the screenshots: a Linux bridge takes the MAC of its port, so in Fig
 | `san-11` | iSCSI | datacenter | (base for LVM, LUNs not used directly) | Yes (by nature) | All | Portal 10.250.0.203, target of group 11 |
 | `lvm-san-11` | LVM | datacenter | Disk image, container | **Yes** | All | Base volume `CH 00 ID 0 LUN 0` (536.87 GB), volume group `vg-san-11` |
 
-**Check to do**: in our screenshot of the LVM form (Figure 11) the **Shared** box is still unticked. Without it Proxmox thinks each node has its own copy of the volume, and a migration would copy the disk instead of only moving the VM. Check it in *Datacenter > Storage > lvm-san-11 > Edit* and tick **Shared** if needed.
+**About the *Shared* box**: in our screenshot of the LVM form (Figure 11) the **Shared** box was still unticked. Without it Proxmox thinks each node has its own copy of the volume, and a migration would copy the disk instead of only moving the VM. The validation shows that the storage is used as shared storage: `lvm-san-11` appears under **both** nodes (Figure 19), and the migration log (Figure 18) has no disk copy step, only the RAM (231.7 MiB) was sent. It can still be checked in *Datacenter > Storage > lvm-san-11 > Edit*.
 
 ## A.8 Tests and validation
 
 - [x] `hyps1102` is reachable on `https://172.31.80.111:8006` from the jump server
 - [x] Both nodes have their `san` and `migration` IPs (Figure 4, and Figure 5 after the fix)
 - [x] `ping 10.250.1.111` and `ping 10.250.0.111` from hyps1101 answer (after fixing the duplicate IPs, see Part C)
-- [ ] Jumbo frames: `ping -c 3 -M do -s 8972 10.250.0.111` from hyps1101 – **to complete**
+- [ ] Jumbo frames: `ping -c 3 -M do -s 8972 10.250.0.111` from hyps1101 – not documented (optional check)
 - [x] Cluster `cluster-11` created, `hyps1102` joined (Figures 8 and 9)
 - [x] Migration network set in *Datacenter > Options*
 - [x] iSCSI storage `san-11` added, LUN of group 11 visible (Figure 10)
 - [x] LVM `lvm-san-11` added (Figure 11)
-- [ ] `lvm-san-11` is shown under **both** nodes and *Shared* is ticked – **to check**
-- [x] `deb1101` has 10.11.0.50
-- [ ] `deb1102` has an address 10.11.0.x – **to complete**
-- [ ] Ping `deb1101` ↔ `deb1102` before migration – **to complete**
-- [ ] Migration of one VM to `hyps1102` with target storage `lvm-san-11` – **to complete**
-- [ ] Ping `deb1101` ↔ `deb1102` after migration – **to complete**
+- [x] `lvm-san-11` is shown under **both** nodes (Figure 19), no disk copy during the migration (Figure 18)
+- [x] `deb1101` has 10.11.0.50 (Figure 13)
+- [x] `deb1102` has 10.11.0.52 (Figure 14)
+- [x] Ping `deb1101` ↔ `deb1102` before migration (done during the validation, no screenshot)
+- [x] Disk of `deb1102` (VM 101) moved from `ZFS` to `lvm-san-11`: `TASK OK` (Figure 15)
+- [x] Live migration of VM 101 from `hyps1101` to `hyps1102` over the migration network (10.250.1.111): `TASK OK`, 10 s, 93 ms downtime (Figure 18)
+- [x] VM 101 runs on `hyps1102` after the migration (Figure 19)
+- [x] Ping `deb1101` ↔ `deb1102` after migration (done during the validation, no screenshot)
+
+**Result**: the success criterion of the lab is reached. Two VMs on two different nodes of `cluster-11` still talk to each other on VLAN 110 after a live migration, and the migrated disk is on the school SAN.
 
 ## A.9 Log
 
@@ -197,7 +201,10 @@ How to read the screenshots: a Linux bridge takes the MAC of its port, so in Fig
 | 16/11/2026 | Creation of `cluster-11` (Figure 6). Join from hyps1102 fails with 401 (Figure 7) | Root password reset, join OK (Figure 8) |
 | 23/11/2026 | Migration settings, iSCSI `san-11`, LVM `lvm-san-11` | Done |
 | 23/11/2026 | Installation of Debian on `deb1102` | Done, first boot slow |
-| To complete | Pings between VMs, migration, pings after migration | To complete |
+| 24/11/2026 | IPs of the VMs (Figures 13, 14), pings between VMs | OK |
+| 24/11/2026 | Disk of VM 101 moved from `ZFS` to `lvm-san-11` (Figure 15) | `TASK OK` |
+| 24/11/2026 | First migration attempt refused: local CD/DVD (Figure 16) | Fixed: CD/DVD removed (problem 11) |
+| 24/11/2026 | Live migration of VM 101 to `hyps1102`, 10:54:03 – 10:54:13 (Figures 17 to 19), pings again | `TASK OK`, lab validated |
 
 ---
 
@@ -425,21 +432,78 @@ During the Debian installer: *Guided – use entire disk*, all files in one part
 
 **Why**: this proves the whole chain works: cluster, migration network, shared storage and the same VM bridge on both nodes.
 
-1. In each VM: `ip -br a`, write down its 10.11.0.x address.
-2. From `deb1101`: `ping -c 3 <IP of deb1102>`, and the other way round.
-3. Right-click on one VM > **Migrate** ("Migrer").
-   - Target node: `hyps1102`
-   - **Target storage: `lvm-san-11`** (in bold in the lab). *Why*: the disk is moved from local ZFS to the shared LVM. Next migrations will then not need to copy the disk.
-4. **Migrate**, wait for `TASK OK`. If the online migration is refused, shut down the VM and migrate it offline.
-5. Start the VM if needed, check `ip -br a` again, and run the pings again: they must still answer.
+We migrated `deb1102` (VM 101) from `hyps1101` to `hyps1102`, in two steps: first move the disk to the SAN, then migrate the VM. *Why two steps*: in the *Migrate* dialog the target storage list only showed "Current layout" ("Disposition actuelle", Figures 16 and 17). Moving the disk first gives the same result as choosing `lvm-san-11` as target storage, which the lab asks for.
+
+**Step 1 – note the IPs and test the network**
+
+1. In each VM: `ip -br a`. `deb1101` has **10.11.0.50** (Figure 13), `deb1102` has **10.11.0.52** (Figure 14). Both are in VLAN 110 and got their address from the DHCP server of pfSense.
+2. From `deb1101`: `ping -c 3 10.11.0.52`, and from `deb1102`: `ping -c 3 10.11.0.50`. Both must answer.
+
+![Figure 13 – IP of deb1101](images/lab2/fig13-deb1101-ip.png)
+
+*Figure 13 – `ip -br a` on deb1101: `ens18` is UP with 10.11.0.50/24.*
+
+![Figure 14 – IP of deb1102](images/lab2/fig14-deb1102-ip.png)
+
+*Figure 14 – `ip -br a` on deb1102: `ens18` is UP with 10.11.0.52/24. The prompt still shows the default host name `debian` (see Part C, problem 12).*
+
+**Step 2 – move the disk to the shared LVM**
+
+1. Select VM 101 > *Hardware* ("Matériel") > select the disk `virtio0` > **Disk Action > Move Storage** ("Déplacer le stockage").
+2. Target storage: **`lvm-san-11`**. *Delete source* unticked keeps the old disk as `unused0`; ticked, it frees the local ZFS space.
+3. **Move disk**. The VM can stay on: Proxmox mirrors the disk while it runs.
+
+The log (Figure 15) shows each phase: a new logical volume `vm-101-disk-0` is created in the LVM, the 6 GB disk is mirrored in 8 seconds, then the old disk is kept as `unused0` on `ZFS`.
+
+![Figure 15 – disk moved to lvm-san-11](images/lab2/fig15-move-disk-lvm-san.png)
+
+*Figure 15 – Task "Move disk" ("Déplacer le disque") of VM 101: `ZFS:vm-101-disk-0` copied to `lvm-san-11:vm-101-disk-0`, `TASK OK`.*
+
+**Step 3 – migrate the VM**
+
+1. Right-click on VM 101 > **Migrate** ("Migrer"). Target node: **`hyps1102`**. Mode: **Online** ("En ligne"), because the VM is running.
+2. Our first try was refused: *"Cannot migrate a VM with a local CD/DVD"* (Figure 16). The Debian ISO was still in the CD drive, and this ISO is on the `local` storage of `hyps1101`, which `hyps1102` cannot see. Fix: *Hardware* > *CD/DVD Drive* > *Edit* > **Do not use any media**.
+3. Open *Migrate* again: only a warning stays (Figure 17). It is about the old copy `ZFS:vm-101-disk-0` (the `unused0` disk of step 2), still on the local ZFS. The button is active: click **Migrate**.
+
+![Figure 16 – migration refused because of the CD/DVD](images/lab2/fig16-migrate-blocked-cdrom.png)
+
+*Figure 16 – First migration attempt: error "Cannot migrate a VM with a local CD/DVD", the Migrate button is greyed out.*
+
+![Figure 17 – migration ready](images/lab2/fig17-migrate-ready.png)
+
+*Figure 17 – After removing the ISO: only a warning about the local disk `ZFS:vm-101-disk-0` stays, migration possible.*
+
+**Step 4 – read the result**
+
+The migration log (Figure 18) proves several points of the lab:
+
+- `use dedicated network address for sending migration traffic (10.250.1.111)`: the migration uses the **migration network** set in B.7, not the management network.
+- No disk copy step: only the RAM of the VM (231.7 MiB) is sent, because the disk is on the shared `lvm-san-11`.
+- Speed 1.0 GiB/s, **downtime 93 ms**, total duration **10 seconds**: the VM kept running during the migration.
+
+After the migration, VM 101 (`deb1102`) runs under `hyps1102` (Figure 19). We then ran `ip -br a` and the pings of step 1 again: the VM kept 10.11.0.52 and both VMs still answer each other. This works because the VM bridge has the same name (`vmnets`) on both nodes.
+
+![Figure 18 – migration log](images/lab2/fig18-migration-task-ok.png)
+
+*Figure 18 – Task "VM 101 – Migrate (hyps1101 ---> hyps1102)": migration traffic over 10.250.1.111, downtime 93 ms, "migration finished successfully (duration 00:00:10)", `TASK OK`.*
+
+![Figure 19 – cluster after migration](images/lab2/fig19-tree-after-migration.png)
+
+*Figure 19 – Server view after migration: VM 100 (`deb1101`) runs on hyps1101, VM 101 (`deb1102`) runs on hyps1102. `lvm-san-11` and `san-11` appear under both nodes; `ZFS` only exists on hyps1101.*
+
+**Cleanup**: the old copy `unused0` on the `ZFS` of hyps1101 is no longer used. After checking that the VM runs correctly on `hyps1102`, it can be removed (*Hardware* > *Unused Disk 0* > *Remove*). This frees space and removes the warning of Figure 17 for the next migrations.
 
 | Possible error | Solution |
 |---|---|
+| "Cannot migrate a VM with a local CD/DVD" (Figure 16) | *Hardware* > *CD/DVD Drive* > *Do not use any media*, then migrate again |
+| Warning "migration with local disk might take long" (Figure 17) | A disk (often an `unused` one) is still on local storage. Move it to `lvm-san-11` or remove it |
+| Target storage list only shows "Current layout" | Move the disk first: *Hardware* > *Disk Action* > *Move Storage* > `lvm-san-11` (step 2) |
 | VM has no network after migration | The bridge name differs between nodes: it must be `vmnets` on both |
-| Target storage `lvm-san-11` not proposed | The storage is not enabled on hyps1102 or not shared: see B.9 |
-| Migration very slow | Check the migration settings (B.7) |
+| `lvm-san-11` not shown under hyps1102 | The storage is not enabled on all nodes or not shared: see B.9 |
+| Log shows a management IP (172.31.80.x) instead of 10.250.1.111 | Migration settings not saved: see B.7 |
+| Migration very slow | Check the migration settings (B.7) and that the disk is on `lvm-san-11` |
 
-*Status for group 11: to complete (A.8).*
+*Status for group 11: done on 24/11/2026 (A.8).*
 
 ## B.12 Day-to-day management
 
@@ -465,8 +529,10 @@ During the Debian installer: *Guided – use entire disk*, all files in one part
 | 8 | MTU and bridge name differ from the lab text (`mig`, `vmNet`) | The lab picture uses `mig`, the text `migration`; `vmnets` existed since lab 1 | We followed the text for `migration`, and kept `vmnets` on both nodes | B.4 |
 | 9 | Console of the first VM shows escape codes | Keyboard/focus of the graphical console | Separate noVNC window; second VM installed without desktop | B.10 |
 | 10 | `apt-get` task failed on hyps1101 | Enterprise repository without subscription | No-subscription repository | B.3 |
+| 11 | Migration refused: "Cannot migrate a VM with a local CD/DVD" (Figure 16) | The Debian ISO stayed in the CD drive, and it is on the `local` storage of hyps1101 only | *CD/DVD Drive* > *Do not use any media* | B.11 |
+| 12 | Prompt of deb1102 shows `debian` instead of `deb1102` (Figure 14) | Default host name kept in the Debian installer | `hostnamectl set-hostname deb1102` and update `/etc/hosts` (cosmetic, no impact on the lab) | B.10 |
 
-**Lessons learned**: check every address twice before applying (problem 3), compare MAC addresses rather than trust the order of the cards, run the three pings before creating the cluster because it cannot be undone, and use passwords that do not depend on the keyboard layout.
+**Lessons learned**: check every address twice before applying (problem 3), compare MAC addresses rather than trust the order of the cards, run the three pings before creating the cluster because it cannot be undone, use passwords that do not depend on the keyboard layout, and remove the installation ISO from a VM before migrating it.
 
 ---
 
@@ -499,5 +565,10 @@ During the Debian installer: *Guided – use entire disk*, all files in one part
 | 10 | iSCSI LUN offered as LVM base volume | B.9 |
 | 11 | Add LVM form | B.9 |
 | 12 | VMs on hyps1101 before migration | B.10 |
-
-**Screenshots still to add after the validation**: pings between the two VMs before and after migration, the migration task (`TASK OK`), and the migrated VM under `hyps1102`.
+| 13 | `ip -br a` on deb1101 (10.11.0.50) | B.11 |
+| 14 | `ip -br a` on deb1102 (10.11.0.52) | B.11 |
+| 15 | Disk of VM 101 moved to `lvm-san-11` | B.11 |
+| 16 | Migration refused: local CD/DVD | B.11 |
+| 17 | Migration dialog ready | B.11 |
+| 18 | Migration log, `TASK OK` | B.11 |
+| 19 | Server view after migration | B.11 |
